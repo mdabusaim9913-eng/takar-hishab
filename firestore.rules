@@ -1,0 +1,149 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMoneyAmount(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidMonthlyRecord(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.month is int && data.month >= 1 && data.month <= 12 &&
+             data.year is int && data.year >= 2000 && data.year <= 2100 &&
+             isValidMoneyAmount(data.salary, 1000000000) &&
+             isValidMoneyAmount(data.rent, 1000000000) &&
+             isValidMoneyAmount(data.messFood, 1000000000) &&
+             isValidMoneyAmount(data.sentHome, 1000000000) &&
+             isValidMoneyAmount(data.savings, 1000000000) &&
+             isValidMoneyAmount(data.investment, 1000000000) &&
+             isValidMoneyAmount(data.leftoverToSavings, 1000000000) &&
+             isValidMoneyAmount(data.otherExpenses, 1000000000) &&
+             data.note is string && data.note.size() <= 500 &&
+             data.customExpenses is list &&
+             data.customExpenses.size() <= 50 &&
+             (data.customExpenses.size() == 0 || data.customExpenses[0] is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlanSettings(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             isValidMoneyAmount(data.monthlySalary, 1000000000) &&
+             isValidMoneyAmount(data.roomRent, 1000000000) &&
+             isValidMoneyAmount(data.messFood, 1000000000) &&
+             isValidMoneyAmount(data.sentHome, 1000000000) &&
+             isValidMoneyAmount(data.savings, 1000000000) &&
+             isValidMoneyAmount(data.investment, 1000000000) &&
+             data.emergencyFundGoal is int && data.emergencyFundGoal >= 1 && data.emergencyFundGoal <= 10000000000 &&
+             data.longTermGoal is int && data.longTermGoal >= 1 && data.longTermGoal <= 100000000000 &&
+             data.seeded is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- USER-SCOPED FINANCIAL DATA ---
+    match /users/{userId} {
+      // Monthly ledger records: /users/{userId}/records/{recordId}
+      match /records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(recordId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'month', 'year', 'salary', 'rent', 'messFood',
+                           'sentHome', 'savings', 'investment', 'leftoverToSavings',
+                           'otherExpenses', 'note', 'customExpenses', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'month', 'year', 'salary', 'rent', 'messFood',
+                           'sentHome', 'savings', 'investment', 'leftoverToSavings',
+                           'otherExpenses', 'note', 'customExpenses', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMonthlyRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(recordId) &&
+                         isValidMonthlyRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'month', 'year', 'salary', 'rent', 'messFood', 'sentHome',
+                           'savings', 'investment', 'leftoverToSavings', 'otherExpenses',
+                           'note', 'customExpenses', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(recordId);
+      }
+
+      // Monthly plan & goal settings: /users/{userId}/settings/{settingId}
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'monthlySalary', 'roomRent', 'messFood', 'sentHome',
+                           'savings', 'investment', 'emergencyFundGoal', 'longTermGoal',
+                           'seeded', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'monthlySalary', 'roomRent', 'messFood', 'sentHome',
+                           'savings', 'investment', 'emergencyFundGoal', 'longTermGoal',
+                           'seeded', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPlanSettings(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         isValidPlanSettings(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'monthlySalary', 'roomRent', 'messFood', 'sentHome',
+                           'savings', 'investment', 'emergencyFundGoal', 'longTermGoal',
+                           'seeded', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+    }
+  }
+}

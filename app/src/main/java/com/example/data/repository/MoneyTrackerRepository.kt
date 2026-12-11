@@ -23,13 +23,13 @@ interface MoneyTrackerRepository {
     val monthlyRecords: Flow<List<MonthlyRecord>>
     val planSettings: Flow<PlanSettings>
 
-    suspend fun ensureInitialized()
+    suspend fun ensureInitialized(): Result<Unit>
     suspend fun addMonthlyRecord(record: MonthlyRecord): Result<Long>
     suspend fun updateMonthlyRecord(record: MonthlyRecord): Result<Unit>
-    suspend fun deleteMonthlyRecord(recordId: Long)
-    suspend fun savePlanSettings(settings: PlanSettings)
+    suspend fun deleteMonthlyRecord(record: MonthlyRecord): Result<Unit>
+    suspend fun savePlanSettings(settings: PlanSettings): Result<Unit>
     suspend fun exportBackupPayload(): BackupPayload
-    suspend fun restoreBackupPayload(payload: BackupPayload)
+    suspend fun restoreBackupPayload(payload: BackupPayload): Result<Unit>
 }
 
 class DuplicateMonthException(val month: Int, val year: Int) : Exception(
@@ -50,10 +50,10 @@ class LocalMoneyTrackerRepository(
             entity?.toDomain() ?: PlanSettings()
         }
 
-    override suspend fun ensureInitialized() {
+    override suspend fun ensureInitialized(): Result<Unit> {
         val existingSettings = dao.getPlanSettingsOnce()
         if (existingSettings != null && existingSettings.seeded) {
-            return
+            return Result.success(Unit)
         }
         val initialSettings = PlanSettingsEntity(
             id = 1,
@@ -127,6 +127,7 @@ class LocalMoneyTrackerRepository(
             ) to emptyList()
         )
         dao.replaceAllData(initialSettings, seedRecords)
+        return Result.success(Unit)
     }
 
     override suspend fun addMonthlyRecord(record: MonthlyRecord): Result<Long> {
@@ -166,11 +167,12 @@ class LocalMoneyTrackerRepository(
         return Result.success(Unit)
     }
 
-    override suspend fun deleteMonthlyRecord(recordId: Long) {
-        dao.deleteRecordById(recordId)
+    override suspend fun deleteMonthlyRecord(record: MonthlyRecord): Result<Unit> {
+        dao.deleteRecordById(record.id)
+        return Result.success(Unit)
     }
 
-    override suspend fun savePlanSettings(settings: PlanSettings) {
+    override suspend fun savePlanSettings(settings: PlanSettings): Result<Unit> {
         dao.upsertPlanSettings(
             PlanSettingsEntity(
                 id = 1,
@@ -185,6 +187,7 @@ class LocalMoneyTrackerRepository(
                 seeded = true
             )
         )
+        return Result.success(Unit)
     }
 
     override suspend fun exportBackupPayload(): BackupPayload {
@@ -198,7 +201,7 @@ class LocalMoneyTrackerRepository(
         )
     }
 
-    override suspend fun restoreBackupPayload(payload: BackupPayload) {
+    override suspend fun restoreBackupPayload(payload: BackupPayload): Result<Unit> {
         val settingsEntity = PlanSettingsEntity(
             id = 1,
             monthlySalary = payload.planSettings.monthlySalary,
@@ -235,6 +238,7 @@ class LocalMoneyTrackerRepository(
                 expenses.map { it.toEntity(0L) }
         }
         dao.replaceAllData(settingsEntity, pairs)
+        return Result.success(Unit)
     }
 
     private fun MonthlyRecordWithExpenses.toDomain(): MonthlyRecord = MonthlyRecord(

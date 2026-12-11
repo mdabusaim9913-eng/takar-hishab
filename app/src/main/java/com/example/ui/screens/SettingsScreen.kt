@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,16 +17,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,17 +56,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.MonthlyRecord
 import com.example.data.model.PlanSettings
 import com.example.ui.MoneyTrackerUiState
+import com.example.ui.theme.ChampagneGoldAccent
+import com.example.ui.theme.HeroGradientEnd
+import com.example.ui.theme.HeroGradientStart
+import com.example.ui.theme.OnlineStatusGreen
 import com.example.util.BengaliFormat
 
 @Composable
 fun SettingsScreen(
     uiState: MoneyTrackerUiState,
+    userDisplayName: String?,
+    userEmail: String?,
+    onSignOut: () -> Unit,
     onSavePlanSettings: (PlanSettings) -> Unit,
     onDownloadBackupJson: () -> Unit,
     onConfirmRestoreBackup: () -> Unit,
@@ -80,6 +96,7 @@ fun SettingsScreen(
     var longTermGoalText by remember(plan) { mutableStateOf(plan.longTermGoal.toString()) }
 
     var showRestoreWarningDialog by remember { mutableStateOf(false) }
+    var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     var selectedPdfIndex by remember(uiState.records.size) { mutableIntStateOf(0) }
 
     LaunchedEffect(uiState.records.size) {
@@ -108,24 +125,177 @@ fun SettingsScreen(
     ) {
         item {
             Text(
-                text = "পরিকল্পনা ও ব্যাকআপ",
-                style = MaterialTheme.typography.headlineSmall,
+                text = "অ্যাকাউন্ট, পরিকল্পনা ও ব্যাকআপ",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "মাসিক বাজেট পরিকল্পনা বদলান, মাসিক PDF রিপোর্ট তৈরি করুন এবং ডেটা ব্যাকআপ রাখুন",
+                text = "অনলাইন ক্লাউড অ্যাকাউন্ট, মাসিক বাজেট পরিকল্পনা এবং PDF ও ব্যাকআপ নিয়ন্ত্রণ",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        // 1. Plan Settings Card ("পরিকল্পনা বদলাও")
+        // 1. Online Cloud Account & Owner Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cloud_account_card"),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(HeroGradientStart, HeroGradientEnd)
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = (userDisplayName?.firstOrNull()?.uppercaseChar() ?: 'S').toString(),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = ChampagneGoldAccent
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = userDisplayName?.takeIf { it.isNotBlank() } ?: "Google ব্যবহারকারী",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!userEmail.isNullOrBlank()) {
+                                    Text(
+                                        text = userEmail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(OnlineStatusGreen)
+                                )
+                                Text(
+                                    text = "অনলাইন",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudDone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "অনলাইন ক্লাউড সিঙ্ক সক্রিয়",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "আপনার প্রতিটি মাসিক হিসাব ও পরিকল্পনা তাৎক্ষণিকভাবে ক্লাউডে নিরাপদে সংরক্ষিত হচ্ছে।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.VerifiedUser,
+                            contentDescription = "মালিকের তথ্য",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Owner: Md Abu Saim",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "টাকার হিসাব — ব্যক্তিগত ক্লাউড আর্থিক ট্র্যাকার",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showSignOutConfirmDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("sign_out_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("সাইন আউট করুন", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+
+        // 2. Plan Settings Card ("পরিকল্পনা বদলাও")
         item {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("plan_settings_card"),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                 ),
@@ -137,7 +307,7 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = "পরিকল্পনা বদলাও",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -170,7 +340,7 @@ fun SettingsScreen(
 
                     Text(
                         text = "সঞ্চয়ের লক্ষ্যমাত্রা",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary
                     )
 
@@ -187,7 +357,7 @@ fun SettingsScreen(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = if (draftPlan.plannedRemaining < 0L) {
                             MaterialTheme.colorScheme.errorContainer
                         } else {
@@ -198,7 +368,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -209,7 +379,7 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = BengaliFormat.formatTaka(draftPlan.plannedRemaining),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = if (draftPlan.plannedRemaining < 0L) {
                                     MaterialTheme.colorScheme.error
                                 } else {
@@ -239,13 +409,13 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Printable Monthly PDF Report Section
+        // 3. Printable Monthly PDF Report Section
         item {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("pdf_report_section_card"),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                 ),
@@ -264,7 +434,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "মাসিক প্রিন্টযোগ্য PDF রিপোর্ট",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -309,7 +479,7 @@ fun SettingsScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .testTag("settings_pdf_download_button"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(14.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.PictureAsPdf,
@@ -325,7 +495,7 @@ fun SettingsScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .testTag("settings_pdf_print_button"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(14.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Print,
@@ -341,13 +511,13 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Backup & Export Card
+        // 4. Backup & Export Card
         item {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("backup_export_card"),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                 ),
@@ -359,11 +529,11 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = "ব্যাকআপ ও এক্সপোর্ট",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "আপনার সব হিসাব JSON ফাইল হিসেবে নিরাপদে ব্যাকআপ রাখুন অথবা Excel/Google Sheets-এর জন্য CSV ডাউনলোড করুন।",
+                        text = "ক্লাউড সিঙ্কের পাশাপাশি চাইলে আপনার সব হিসাব JSON ব্যাকআপ বা Excel/Sheets-এর জন্য CSV ডাউনলোড করুন।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -423,41 +593,6 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Local Storage Status Card
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CloudOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "অফলাইন ও স্থায়ী স্থানীয় সংরক্ষণ",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "সব হিসাব ফোনে স্থায়ীভাবে সংরক্ষিত থাকে এবং ইন্টারনেট ছাড়াই কাজ করে।",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
         item { Spacer(modifier = Modifier.height(72.dp)) }
     }
 
@@ -475,7 +610,7 @@ fun SettingsScreen(
             title = { Text("ব্যাকআপ রিস্টোর করবেন?") },
             text = {
                 Text(
-                    "সতর্কতা: ব্যাকআপ রিস্টোর করলে আপনার বর্তমানের সব মাসিক হিসাব এবং পরিকল্পনা মুছে গিয়ে ব্যাকআপ ফাইলের তথ্য বসে যাবে। এগিয়ে যেতে চান?"
+                    "সতর্কতা: ব্যাকআপ রিস্টোর করলে আপনার বর্তমান ক্লাউডের সব মাসিক হিসাব এবং পরিকল্পনা মুছে গিয়ে ব্যাকআপ ফাইলের তথ্য বসে যাবে। এগিয়ে যেতে চান?"
                 )
             },
             confirmButton = {
@@ -500,6 +635,44 @@ fun SettingsScreen(
             }
         )
     }
+
+    // Sign-Out Confirmation Dialog
+    if (showSignOutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirmDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                    contentDescription = "সাইন আউট",
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("অ্যাকাউন্ট থেকে সাইন আউট করবেন?") },
+            text = {
+                Text("আপনার সব তথ্য অনলাইন ক্লাউডে সুরক্ষিত থাকবে। পুনরায় Google দিয়ে সাইন ইন করলেই সব হিসাব ফিরে পাবেন।")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirmDialog = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_sign_out_button")
+                ) {
+                    Text("হ্যাঁ, সাইন আউট")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirmDialog = false }) {
+                    Text("বাতিল")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -516,6 +689,7 @@ private fun PlanAmountField(
         },
         label = { Text(label) },
         singleLine = true,
+        shape = RoundedCornerShape(14.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier.fillMaxWidth()
     )

@@ -83,7 +83,6 @@ fun TakarHishabTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    // Use intentional Emerald/Teal financial palette consistently rather than wallpaper override
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
     MaterialTheme(

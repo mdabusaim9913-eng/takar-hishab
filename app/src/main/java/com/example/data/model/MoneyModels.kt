@@ -10,6 +10,7 @@ data class CustomExpenseItem(
 
 data class MonthlyRecord(
     val id: Long = 0L,
+    val docId: String = "",
     val month: Int,
     val year: Int,
     val salary: Long,

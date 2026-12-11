@@ -105,7 +105,7 @@ object MonthlyPdfExporter {
             SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date())
         )
         canvas.drawText("টাকার হিসাব — মাসিক আর্থিক রিপোর্ট", MARGIN + 18f, MARGIN + 34f, titlePaint)
-        canvas.drawText("ব্যবহারকারী: সাইম  •  মাস: $monthTitle", MARGIN + 18f, MARGIN + 55f, subtitlePaint)
+        canvas.drawText("Owner: Md Abu Saim  •  মাস: $monthTitle", MARGIN + 18f, MARGIN + 55f, subtitlePaint)
         canvas.drawText("রিপোর্ট তৈরির তারিখ: $dateStr", MARGIN + 18f, MARGIN + 71f, subtitlePaint)
 
         var y = MARGIN + 100f
@@ -374,7 +374,7 @@ object MonthlyPdfExporter {
             strokeWidth = 0.8f
         }
         canvas.drawLine(MARGIN, footerY - 12f, PAGE_WIDTH - MARGIN, footerY - 12f, linePaint)
-        canvas.drawText("টাকার হিসাব • সাইমের ব্যক্তিগত আর্থিক প্রতিবেদন", MARGIN, footerY, mutedPaint)
+        canvas.drawText("টাকার হিসাব • Owner: Md Abu Saim", MARGIN, footerY, mutedPaint)
         val rightMuted = Paint(mutedPaint).apply { textAlign = Paint.Align.RIGHT }
         canvas.drawText(
             "পৃষ্ঠা ${BengaliFormat.toBengaliDigits(pageNumber.toString())}",

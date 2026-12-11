@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "MonthlyRecord": {
+      "title": "MonthlyRecord",
+      "description": "A single monthly income, expense, savings, and investment ledger record owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the owner. Immutable after creation."
+        },
+        "month": {
+          "type": "integer",
+          "description": "Calendar month number from 1 (January) to 12 (December)."
+        },
+        "year": {
+          "type": "integer",
+          "description": "Four-digit calendar year between 2000 and 2100."
+        },
+        "salary": {
+          "type": "integer",
+          "description": "Total monthly salary income in BDT."
+        },
+        "rent": {
+          "type": "integer",
+          "description": "Monthly room rent expense in BDT."
+        },
+        "messFood": {
+          "type": "integer",
+          "description": "Monthly mess and food expense in BDT."
+        },
+        "sentHome": {
+          "type": "integer",
+          "description": "Amount sent home to family in BDT."
+        },
+        "savings": {
+          "type": "integer",
+          "description": "Planned monthly savings amount in BDT."
+        },
+        "investment": {
+          "type": "integer",
+          "description": "Monthly investment amount in BDT."
+        },
+        "leftoverToSavings": {
+          "type": "integer",
+          "description": "Remaining balance transferred into savings for the month in BDT."
+        },
+        "otherExpenses": {
+          "type": "integer",
+          "description": "Total other/miscellaneous expenses in BDT."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional user note for the month (max 500 characters)."
+        },
+        "customExpenses": {
+          "type": "array",
+          "description": "Bounded list (max 50 items) of itemized custom expense maps with category, amount, and note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp via FieldValue.serverTimestamp(). Immutable after creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "month",
+        "year",
+        "salary",
+        "rent",
+        "messFood",
+        "sentHome",
+        "savings",
+        "investment",
+        "leftoverToSavings",
+        "otherExpenses",
+        "note",
+        "customExpenses",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlanSettings": {
+      "title": "PlanSettings",
+      "description": "Default monthly financial allocation template and savings goals for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the owner. Immutable after creation."
+        },
+        "monthlySalary": {
+          "type": "integer",
+          "description": "Default planned monthly salary in BDT."
+        },
+        "roomRent": {
+          "type": "integer",
+          "description": "Default planned monthly room rent in BDT."
+        },
+        "messFood": {
+          "type": "integer",
+          "description": "Default planned monthly mess and food budget in BDT."
+        },
+        "sentHome": {
+          "type": "integer",
+          "description": "Default planned monthly remittance to family in BDT."
+        },
+        "savings": {
+          "type": "integer",
+          "description": "Default planned monthly savings in BDT."
+        },
+        "investment": {
+          "type": "integer",
+          "description": "Default planned monthly investment in BDT."
+        },
+        "emergencyFundGoal": {
+          "type": "integer",
+          "description": "Target emergency fund goal in BDT."
+        },
+        "longTermGoal": {
+          "type": "integer",
+          "description": "Target long-term wealth goal in BDT."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Indicates whether initial seed records have been provisioned for this account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp via FieldValue.serverTimestamp(). Immutable after creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "monthlySalary",
+        "roomRent",
+        "messFood",
+        "sentHome",
+        "savings",
+        "investment",
+        "emergencyFundGoal",
+        "longTermGoal",
+        "seeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/records/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/MonthlyRecord"
+      },
+      "description": "User-scoped subcollection of monthly financial records keyed by YYYY_MM."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/PlanSettings"
+      },
+      "description": "User-scoped subcollection storing the user's monthly budget plan and goals (document ID: plan)."
+    }
+  }
+}

@@ -5,6 +5,7 @@
     <string name="nav_analytics">চার্ট ও লক্ষ্য</string>
     <string name="nav_settings">পরিকল্পনা</string>
     <string name="greeting_user">আসসালামু আলাইকুম, সাইম</string>
+    <string name="app_owner">Owner: Md Abu Saim</string>
     <string name="subtitle_app">আপনার ব্যক্তিগত মাসিক বেতন ও সঞ্চয় ট্র্যাকার</string>
     <string name="summary_total_salary">মোট বেতন</string>
     <string name="summary_total_savings">মোট সঞ্চয়</string>

@@ -1,26 +1,28 @@
 package com.example.ui
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.local.AppDatabase
 import com.example.data.model.BackupPayload
 import com.example.data.model.CustomExpenseItem
 import com.example.data.model.DashboardSummary
 import com.example.data.model.GoalMilestone
 import com.example.data.model.MonthlyRecord
 import com.example.data.model.PlanSettings
+import com.example.data.remote.OperationType
+import com.example.data.remote.logFirestoreError
 import com.example.data.repository.DuplicateMonthException
-import com.example.data.repository.LocalMoneyTrackerRepository
 import com.example.data.repository.MoneyTrackerRepository
 import com.example.util.BackupExportManager
 import com.example.util.BengaliFormat
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,34 +37,58 @@ enum class AppTab {
 
 data class MoneyTrackerUiState(
     val isLoading: Boolean = true,
+    val isCloudSynced: Boolean = true,
+    val syncError: String? = null,
     val records: List<MonthlyRecord> = emptyList(),
     val planSettings: PlanSettings = PlanSettings(),
     val summary: DashboardSummary = DashboardSummary(),
     val selectedTab: AppTab = AppTab.DASHBOARD
 )
 
-class MoneyTrackerViewModel(application: Application) : AndroidViewModel(application) {
-
-    // Repository abstraction ready to swap in Firebase Auth + Firestore implementation later
-    private val repository: MoneyTrackerRepository = LocalMoneyTrackerRepository(
-        AppDatabase.getInstance(application).moneyDao()
-    )
+class MoneyTrackerViewModel(
+    private val repository: MoneyTrackerRepository,
+    val userId: String
+) : ViewModel() {
 
     private val selectedTabFlow = MutableStateFlow(AppTab.DASHBOARD)
     private val initializedFlow = MutableStateFlow(false)
+    private val syncErrorFlow = MutableStateFlow<String?>(null)
 
     private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarMessage: SharedFlow<String> = _snackbarMessage.asSharedFlow()
 
+    private val safeRecordsFlow = repository.monthlyRecords.catch { error ->
+        val firestoreErr = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (error is CancellationException && firestoreErr == null) throw error
+        logFirestoreError(firestoreErr ?: error, OperationType.LIST, "users/$userId/records")
+        syncErrorFlow.value = "ক্লাউড সিঙ্ক লোড করতে সমস্যা হয়েছে। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।"
+        emit(emptyList())
+    }
+
+    private val safePlanFlow = repository.planSettings.catch { error ->
+        val firestoreErr = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (error is CancellationException && firestoreErr == null) throw error
+        logFirestoreError(firestoreErr ?: error, OperationType.GET, "users/$userId/settings/plan")
+        syncErrorFlow.value = "পরিকল্পনার তথ্য সিঙ্ক করতে সমস্যা হয়েছে।"
+        emit(PlanSettings())
+    }
+
     val uiState: StateFlow<MoneyTrackerUiState> = combine(
-        repository.monthlyRecords,
-        repository.planSettings,
+        safeRecordsFlow,
+        safePlanFlow,
         selectedTabFlow,
-        initializedFlow
-    ) { records, settings, tab, initialized ->
+        initializedFlow,
+        syncErrorFlow
+    ) { records, settings, tab, initialized, syncError ->
         val sortedDesc = records.sortedByDescending { it.sortKey }
         MoneyTrackerUiState(
             isLoading = !initialized,
+            isCloudSynced = syncError == null,
+            syncError = syncError,
             records = sortedDesc,
             planSettings = settings,
             summary = computeSummary(sortedDesc, settings),
@@ -75,8 +101,22 @@ class MoneyTrackerViewModel(application: Application) : AndroidViewModel(applica
     )
 
     init {
+        initializeCloudData()
+    }
+
+    fun retryCloudSync() {
+        syncErrorFlow.value = null
+        initializeCloudData()
+    }
+
+    private fun initializeCloudData() {
         viewModelScope.launch {
-            repository.ensureInitialized()
+            val result = repository.ensureInitialized()
+            result.onSuccess {
+                syncErrorFlow.value = null
+            }.onFailure { err ->
+                syncErrorFlow.value = "অনলাইন সিঙ্ক শুরু করতে সমস্যা হয়েছে: ${err.localizedMessage ?: "আবার চেষ্টা করুন"}"
+            }
             initializedFlow.value = true
         }
     }
@@ -101,6 +141,7 @@ class MoneyTrackerViewModel(application: Application) : AndroidViewModel(applica
         val plan = uiState.value.planSettings
         return MonthlyRecord(
             id = 0L,
+            docId = "",
             month = month,
             year = year,
             salary = plan.monthlySalary,
@@ -131,9 +172,9 @@ class MoneyTrackerViewModel(application: Application) : AndroidViewModel(applica
             result.onSuccess {
                 val label = BengaliFormat.monthYearLabel(record.month, record.year)
                 val msg = if (isEditing) {
-                    "$label মাসের হিসাব হালনাগাদ করা হয়েছে।"
+                    "$label মাসের হিসাব ক্লাউডে হালনাগাদ করা হয়েছে।"
                 } else {
-                    "$label মাসের নতুন হিসাব যোগ করা হয়েছে।"
+                    "$label মাসের নতুন হিসাব ক্লাউডে যোগ করা হয়েছে।"
                 }
                 _snackbarMessage.tryEmit(msg)
                 onSuccess()
@@ -141,7 +182,7 @@ class MoneyTrackerViewModel(application: Application) : AndroidViewModel(applica
                 val errorText = if (err is DuplicateMonthException) {
                     "${BengaliFormat.monthYearLabel(err.month, err.year)} মাসের হিসাব ইতিমধ্যেই আছে! একই মাস ও বছরের ডুপ্লিকেট হিসাব যোগ করা যাবে না।"
                 } else {
-                    "হিসাব সংরক্ষণ করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।"
+                    "হিসাব সংরক্ষণ করতে সমস্যা হয়েছে। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।"
                 }
                 onError(errorText)
             }
@@ -155,27 +196,41 @@ class MoneyTrackerViewModel(application: Application) : AndroidViewModel(applica
                 customExpenses = updatedList,
                 otherExpenses = updatedList.sumOf { it.amount }
             )
-            repository.updateMonthlyRecord(updated).onSuccess {
-                _snackbarMessage.tryEmit(
-                    "${BengaliFormat.monthYearLabel(record.month, record.year)} মাসে '${item.category}' খরচ (${BengaliFormat.formatTaka(item.amount)}) যোগ করা হয়েছে।"
-                )
-            }
+            repository.updateMonthlyRecord(updated)
+                .onSuccess {
+                    _snackbarMessage.tryEmit(
+                        "${BengaliFormat.monthYearLabel(record.month, record.year)} মাসে '${item.category}' খরচ (${BengaliFormat.formatTaka(item.amount)}) যোগ করা হয়েছে।"
+                    )
+                }
+                .onFailure {
+                    _snackbarMessage.tryEmit("খরচ যোগ করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।")
+                }
         }
     }
 
     fun deleteMonthlyRecord(record: MonthlyRecord) {
         viewModelScope.launch {
-            repository.deleteMonthlyRecord(record.id)
-            _snackbarMessage.tryEmit(
-                "${BengaliFormat.monthYearLabel(record.month, record.year)} মাসের হিসাব মুছে ফেলা হয়েছে।"
-            )
+            repository.deleteMonthlyRecord(record)
+                .onSuccess {
+                    _snackbarMessage.tryEmit(
+                        "${BengaliFormat.monthYearLabel(record.month, record.year)} মাসের হিসাব মুছে ফেলা হয়েছে।"
+                    )
+                }
+                .onFailure {
+                    _snackbarMessage.tryEmit("হিসাব মুছতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।")
+                }
         }
     }
 
     fun savePlanSettings(settings: PlanSettings) {
         viewModelScope.launch {
             repository.savePlanSettings(settings)
-            _snackbarMessage.tryEmit("মাসিক পরিকল্পনা সফলভাবে সংরক্ষণ করা হয়েছে।")
+                .onSuccess {
+                    _snackbarMessage.tryEmit("মাসিক পরিকল্পনা সফলভাবে ক্লাউডে সংরক্ষণ করা হয়েছে।")
+                }
+                .onFailure {
+                    _snackbarMessage.tryEmit("পরিকল্পনা সংরক্ষণ করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।")
+                }
         }
     }
 
@@ -193,9 +248,14 @@ class MoneyTrackerViewModel(application: Application) : AndroidViewModel(applica
             val parsed = BackupExportManager.parseBackupJson(rawJson)
             parsed.onSuccess { payload: BackupPayload ->
                 repository.restoreBackupPayload(payload)
-                _snackbarMessage.tryEmit(
-                    "ব্যাকআপ সফলভাবে রিস্টোর হয়েছে (${BengaliFormat.formatNumber(payload.records.size.toLong())}টি মাসের হিসাব)।"
-                )
+                    .onSuccess {
+                        _snackbarMessage.tryEmit(
+                            "ব্যাকআপ সফলভাবে ক্লাউডে রিস্টোর হয়েছে (${BengaliFormat.formatNumber(payload.records.size.toLong())}টি মাসের হিসাব)।"
+                        )
+                    }
+                    .onFailure {
+                        _snackbarMessage.tryEmit("ব্যাকআপ রিস্টোর করতে সমস্যা হয়েছে। ইন্টারনেট যাচাই করে আবার চেষ্টা করুন।")
+                    }
             }.onFailure {
                 _snackbarMessage.tryEmit("ভুল ব্যাকআপ ফাইল! সঠিক JSON ব্যাকআপ ফাইল নির্বাচন করুন।")
             }
