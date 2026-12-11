@@ -29,6 +29,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Skip Foojay toolchain plugin in CI
+        run: sed -i '/foojay-resolver-convention/d' settings.gradle.kts
+
       - name: Prepare debug keystore for CI build
         run: |
           if [ ! -f debug.keystore ]; then
@@ -51,7 +54,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
