@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">টাকার হিসাব</string>
+    <string name="nav_dashboard">ড্যাশবোর্ড</string>
+    <string name="nav_records">মাসিক হিসাব</string>
+    <string name="nav_analytics">চার্ট ও লক্ষ্য</string>
+    <string name="nav_settings">পরিকল্পনা</string>
+    <string name="greeting_user">আসসালামু আলাইকুম, সাইম</string>
+    <string name="subtitle_app">আপনার ব্যক্তিগত মাসিক বেতন ও সঞ্চয় ট্র্যাকার</string>
+    <string name="summary_total_salary">মোট বেতন</string>
+    <string name="summary_total_savings">মোট সঞ্চয়</string>
+    <string name="summary_total_investment">মোট বিনিয়োগ</string>
+    <string name="summary_total_kept">মোট জমানো টাকা</string>
+    <string name="summary_total_sent_home">বাড়িতে পাঠানো মোট টাকা</string>
+    <string name="summary_current_month_remaining">এই মাসের বাকি টাকা</string>
+    <string name="goal_emergency_title">জরুরি তহবিল লক্ষ্য</string>
+    <string name="goal_long_term_title">দীর্ঘমেয়াদী সঞ্চয় লক্ষ্য</string>
+    <string name="action_add_month">নতুন মাস যোগ করুন</string>
+    <string name="action_edit">সম্পাদনা</string>
+    <string name="action_delete">মুছুন</string>
+    <string name="action_pdf_report">PDF রিপোর্ট</string>
+    <string name="action_move_leftover_to_savings">বাকি পুরোটা সঞ্চয়ে নাও</string>
+    <string name="action_save">সংরক্ষণ করুন</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_confirm">নিশ্চিত করুন</string>
+    <string name="section_change_plan">পরিকল্পনা বদলাও</string>
+    <string name="section_backup_export">ব্যাকআপ ও এক্সপোর্ট</string>
+    <string name="action_backup_download">Backup ডাউনলোড</string>
+    <string name="action_backup_restore">Backup Restore</string>
+    <string name="action_csv_download">CSV ডাউনলোড</string>
+    <string name="action_pdf_download">মাসিক PDF ডাউনলোড</string>
+    <string name="action_pdf_print">PDF প্রিন্ট করুন</string>
+    <string name="empty_records_title">এখনও কোনো মাসের হিসাব নেই</string>
+    <string name="empty_records_desc">আপনার মাসিক বেতন, খরচ, সঞ্চয় এবং বিনিয়োগের হিসাব শুরু করতে নিচের বোতামে চাপ দিন।</string>
+    <string name="cd_hero_banner">সঞ্চয় ও আর্থিক বৃদ্ধির সাজানো ব্যানার</string>
+    <string name="cd_empty_illustration">কোনো হিসাব না থাকার চিত্র</string>
+</resources>

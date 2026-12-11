@@ -1,0 +1,6 @@
+{
+  "name": "টাকার হিসাব",
+  "description": "সাইমের ব্যক্তিগত মাসিক বেতন, খরচ, সঞ্চয়, বিনিয়োগ এবং লক্ষ্য ট্র্যাকার অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
