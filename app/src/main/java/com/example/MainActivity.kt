@@ -125,6 +125,28 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TakarHishabAuthGate() {
     val context = LocalContext.current
+    val isFirebaseReady = remember(context) { GoogleSignInHelper.isFirebaseReady(context) }
+
+    if (!isFirebaseReady) {
+        // External APK built without google-services.json: avoid fatal FirebaseApp crash and run locally
+        val localRepo = remember(context) {
+            com.example.data.repository.LocalMoneyTrackerRepository(
+                com.example.data.local.AppDatabase.getInstance(context).moneyDao()
+            )
+        }
+        key("local_offline_session") {
+            TakarHishabWorkspace(
+                repository = localRepo,
+                sessionKey = "local_offline_session",
+                userDisplayName = "Md Abu Saim",
+                userEmail = "অফলাইন মোড (ক্লাউড সিঙ্কের জন্য google-services.json প্রয়োজন)",
+                isOnlineCloudSession = false,
+                onSignOut = {}
+            )
+        }
+        return
+    }
+
     val scope = rememberCoroutineScope()
     val auth = remember { Firebase.auth }
 
@@ -160,27 +182,41 @@ private fun TakarHishabAuthGate() {
                     scope.launch {
                         isSigningIn = true
                         authError = null
-                        when (val outcome = GoogleSignInHelper.signInWithGoogle(context)) {
-                            is GoogleSignInOutcome.Success -> {
-                                currentUser = outcome.user
+                        try {
+                            when (val outcome = GoogleSignInHelper.signInWithGoogle(context)) {
+                                is GoogleSignInOutcome.Success -> {
+                                    currentUser = outcome.user
+                                }
+                                GoogleSignInOutcome.Cancelled -> {
+                                    // User cancelled picker cleanly; no error banner needed
+                                }
+                                is GoogleSignInOutcome.Error -> {
+                                    authError = outcome.message
+                                }
                             }
-                            GoogleSignInOutcome.Cancelled -> {
-                                // User cancelled picker cleanly; no error banner needed
-                            }
-                            is GoogleSignInOutcome.Error -> {
-                                authError = outcome.message
-                            }
+                        } finally {
+                            isSigningIn = false
                         }
-                        isSigningIn = false
                     }
                 }
             }
         )
     } else {
         // Key the entire authenticated subtree by UID so account switches cleanly reset listeners & ViewModels
-        key(user.uid) {
-            AuthenticatedTakarHishabApp(
-                user = user,
+        val uid = user.uid
+        key(uid) {
+            val cloudRepo = remember(uid) {
+                FirestoreMoneyTrackerRepository(
+                    db = FirestoreProvider.getDatabase(context),
+                    expectedUid = uid
+                )
+            }
+            TakarHishabWorkspace(
+                repository = cloudRepo,
+                sessionKey = uid,
+                userDisplayName = user.displayName,
+                userEmail = user.email,
+                isOnlineCloudSession = true,
                 onSignOut = {
                     scope.launch {
                         GoogleSignInHelper.signOut(context)
@@ -201,33 +237,29 @@ private data class NavDestination(
 )
 
 @Composable
-private fun AuthenticatedTakarHishabApp(
-    user: FirebaseUser,
+private fun TakarHishabWorkspace(
+    repository: com.example.data.repository.MoneyTrackerRepository,
+    sessionKey: String,
+    userDisplayName: String?,
+    userEmail: String?,
+    isOnlineCloudSession: Boolean,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
-    val uid = user.uid
-
-    val repository = remember(uid) {
-        FirestoreMoneyTrackerRepository(
-            db = FirestoreProvider.getDatabase(context),
-            expectedUid = uid
-        )
-    }
 
     val viewModel: MoneyTrackerViewModel = viewModel(
-        key = "money_tracker_$uid",
+        key = "money_tracker_$sessionKey",
         factory = viewModelFactory {
             initializer {
                 MoneyTrackerViewModel(
                     repository = repository,
-                    userId = uid
+                    userId = sessionKey
                 )
             }
         }
     )
 
-    val aiCoachViewModel: AiCoachViewModel = viewModel(key = "ai_coach_$uid")
+    val aiCoachViewModel: AiCoachViewModel = viewModel(key = "ai_coach_$sessionKey")
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coachState by aiCoachViewModel.uiState.collectAsStateWithLifecycle()
@@ -540,7 +572,8 @@ private fun AuthenticatedTakarHishabApp(
                                 when (uiState.selectedTab) {
                                     AppTab.DASHBOARD -> DashboardScreen(
                                         uiState = uiState,
-                                        userDisplayName = user.displayName,
+                                        userDisplayName = userDisplayName,
+                                        isOnlineCloudSession = isOnlineCloudSession,
                                         onAddNewMonth = openNewMonthEditor,
                                         onOpenRecords = { viewModel.selectTab(AppTab.RECORDS) },
                                         onOpenAnalytics = { viewModel.selectTab(AppTab.ANALYTICS) },
@@ -588,8 +621,9 @@ private fun AuthenticatedTakarHishabApp(
 
                                     AppTab.SETTINGS -> SettingsScreen(
                                         uiState = uiState,
-                                        userDisplayName = user.displayName,
-                                        userEmail = user.email,
+                                        userDisplayName = userDisplayName,
+                                        userEmail = userEmail,
+                                        isOnlineCloudSession = isOnlineCloudSession,
                                         onSignOut = onSignOut,
                                         onSavePlanSettings = { viewModel.savePlanSettings(it) },
                                         onDownloadBackupJson = {

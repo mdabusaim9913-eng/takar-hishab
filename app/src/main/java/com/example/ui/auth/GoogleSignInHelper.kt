@@ -10,11 +10,11 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -36,7 +36,15 @@ sealed interface GoogleSignInOutcome {
 }
 
 object GoogleSignInHelper {
-    private const val TAG = "GoogleSignInHelper"
+    private const val TAG = "Auth"
+
+    fun isFirebaseReady(context: Context): Boolean {
+        return try {
+            FirebaseApp.getApps(context.applicationContext).isNotEmpty()
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private fun getWebClientId(context: Context): String? {
         val resId = context.resources.getIdentifier(
@@ -45,10 +53,11 @@ object GoogleSignInHelper {
             context.packageName
         )
         if (resId == 0) return null
-        return context.getString(resId).takeIf { it.isNotBlank() }
+        return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     suspend fun attemptAutoSignIn(context: Context): FirebaseUser? {
+        if (!isFirebaseReady(context)) return null
         if (Firebase.auth.currentUser != null) return Firebase.auth.currentUser
         val activity = context.findActivity() ?: return null
         val webClientId = getWebClientId(context) ?: return null
@@ -78,11 +87,11 @@ object GoogleSignInHelper {
             } else {
                 null
             }
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(TAG, "Auto sign-in cancelled or dismissed: ${e.message}", e)
+            null
         } catch (e: CancellationException) {
             throw e
-        } catch (e: GetCredentialCancellationException) {
-            Log.w(TAG, "Auto sign-in cancelled by user", e)
-            null
         } catch (e: Exception) {
             Log.w(TAG, "Silent auto sign-in unavailable: ${e.message}")
             null
@@ -90,12 +99,17 @@ object GoogleSignInHelper {
     }
 
     suspend fun signInWithGoogle(context: Context): GoogleSignInOutcome {
+        if (!isFirebaseReady(context)) {
+            return GoogleSignInOutcome.Error(
+                "Firebase কনফিগারেশন (google-services.json) পাওয়া যায়নি।"
+            )
+        }
         val activity = context.findActivity()
             ?: return GoogleSignInOutcome.Error("অ্যাক্টিভিটি পাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।")
 
         val webClientId = getWebClientId(context)
             ?: return GoogleSignInOutcome.Error(
-                "Firebase কনফিগারেশন (google-services.json) পাওয়া যায়নি। অনুগ্রহ করে সেটআপ সম্পন্ন করুন।"
+                "Google সাইন-ইন কনফিগারেশন (default_web_client_id) পাওয়া যায়নি।"
             )
 
         val credentialManager = CredentialManager.create(context)
@@ -125,18 +139,18 @@ object GoogleSignInHelper {
             } else {
                 GoogleSignInOutcome.Error("অপ্রত্যাশিত ক্রেডেনশিয়াল পাওয়া গেছে।")
             }
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            GoogleSignInOutcome.Cancelled
         } catch (e: CancellationException) {
             throw e
-        } catch (e: GetCredentialCancellationException) {
-            Log.w(TAG, "User cancelled Google Sign-In", e)
-            GoogleSignInOutcome.Cancelled
         } catch (e: GetCredentialException) {
-            Log.e(TAG, "Credential Manager sign-in failed", e)
+            Log.e(TAG, "Google Sign-In failed (CredentialManager)", e)
             GoogleSignInOutcome.Error(
-                "Google সাইন ইন ব্যর্থ হয়েছে: ${e.errorMessage ?: e.localizedMessage ?: "অজানা ত্রুটি"}"
+                "Google সাইন ইন ব্যর্থ হয়েছে: ${e.errorMessage ?: e.localizedMessage ?: "আবার চেষ্টা করুন"}"
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Firebase Google sign-in failed", e)
+            Log.e(TAG, "Google Sign-In failed", e)
             GoogleSignInOutcome.Error(
                 "সাইন ইন করতে সমস্যা হয়েছে: ${e.localizedMessage ?: "ইন্টারনেট সংযোগ যাচাই করুন"}"
             )
@@ -149,8 +163,11 @@ object GoogleSignInHelper {
                 CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
                 Log.w(TAG, "ClearCredentialState warning: ${e.message}")
+            } finally {
+                if (isFirebaseReady(context)) {
+                    Firebase.auth.signOut()
+                }
             }
-            Firebase.auth.signOut()
         }
     }
 }

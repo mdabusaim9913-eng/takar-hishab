@@ -243,12 +243,14 @@ class AiCoachViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Firebase AI generation failed", e)
+                val rawMsg = e.localizedMessage.orEmpty()
+                val friendlyMsg = if (rawMsg.contains("FirebaseApp", ignoreCase = true)) {
+                    "এই APK ফাইলে Firebase কনফিগারেশন (google-services.json) যুক্ত করা হয়নি। AI পরামর্শ ও অনলাইন সিঙ্ক চালু করতে GitHub Secrets-এ GOOGLE_SERVICES_JSON যোগ করে আবার বিল্ড করুন।"
+                } else {
+                    rawMsg.ifBlank { "AI পরামর্শ আনতে সমস্যা হয়েছে। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।" }
+                }
                 _uiState.update {
-                    it.copy(
-                        status = AiCoachStatus.Error(
-                            e.localizedMessage ?: "AI পরামর্শ আনতে সমস্যা হয়েছে। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।"
-                        )
-                    )
+                    it.copy(status = AiCoachStatus.Error(friendlyMsg))
                 }
             }
         }

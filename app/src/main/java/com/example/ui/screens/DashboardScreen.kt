@@ -82,6 +82,7 @@ import com.example.util.BengaliFormat
 fun DashboardScreen(
     uiState: MoneyTrackerUiState,
     userDisplayName: String?,
+    isOnlineCloudSession: Boolean = true,
     onAddNewMonth: () -> Unit,
     onOpenRecords: () -> Unit,
     onOpenAnalytics: () -> Unit,
@@ -154,24 +155,29 @@ fun DashboardScreen(
                     }
                 }
 
-                // Live Cloud Sync Status Pill
+                // Live Cloud Sync / Offline Status Pill
+                val showSyncedOnline = isOnlineCloudSession && uiState.isCloudSynced
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (uiState.isCloudSynced) {
+                    color = if (showSyncedOnline) {
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    } else if (!isOnlineCloudSession) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     } else {
                         MaterialTheme.colorScheme.errorContainer
                     },
                     border = BorderStroke(
                         1.dp,
-                        if (uiState.isCloudSynced) {
+                        if (showSyncedOnline) {
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        } else if (!isOnlineCloudSession) {
+                            MaterialTheme.colorScheme.outlineVariant
                         } else {
                             MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
                         }
                     ),
                     modifier = Modifier
-                        .clickable(enabled = !uiState.isCloudSynced, onClick = onRetrySync)
+                        .clickable(enabled = isOnlineCloudSession && !uiState.isCloudSynced, onClick = onRetrySync)
                         .testTag("cloud_sync_status_pill")
                 ) {
                     Row(
@@ -184,26 +190,34 @@ fun DashboardScreen(
                                 .size(8.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (uiState.isCloudSynced) OnlineStatusGreen else MaterialTheme.colorScheme.error
+                                    when {
+                                        showSyncedOnline -> OnlineStatusGreen
+                                        !isOnlineCloudSession -> MaterialTheme.colorScheme.tertiary
+                                        else -> MaterialTheme.colorScheme.error
+                                    }
                                 )
                         )
                         Icon(
-                            imageVector = if (uiState.isCloudSynced) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                            imageVector = if (showSyncedOnline) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                             contentDescription = null,
-                            tint = if (uiState.isCloudSynced) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.error
+                            tint = when {
+                                showSyncedOnline -> MaterialTheme.colorScheme.primary
+                                !isOnlineCloudSession -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.error
                             },
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = if (uiState.isCloudSynced) "অনলাইন সিঙ্ক" else "পুনরায় চেষ্টা",
+                            text = when {
+                                showSyncedOnline -> "অনলাইন সিঙ্ক"
+                                !isOnlineCloudSession -> "অফলাইন মোড"
+                                else -> "পুনরায় চেষ্টা"
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (uiState.isCloudSynced) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onErrorContainer
+                            color = when {
+                                showSyncedOnline -> MaterialTheme.colorScheme.onPrimaryContainer
+                                !isOnlineCloudSession -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.onErrorContainer
                             }
                         )
                     }

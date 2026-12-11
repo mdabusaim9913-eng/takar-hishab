@@ -64,6 +64,7 @@ class MoneyTrackerViewModel(
         if (error is CancellationException && firestoreErr == null) throw error
         logFirestoreError(firestoreErr ?: error, OperationType.LIST, "users/$userId/records")
         syncErrorFlow.value = "ক্লাউড সিঙ্ক লোড করতে সমস্যা হয়েছে। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।"
+        initializedFlow.value = true
         emit(emptyList())
     }
 
@@ -74,6 +75,7 @@ class MoneyTrackerViewModel(
         if (error is CancellationException && firestoreErr == null) throw error
         logFirestoreError(firestoreErr ?: error, OperationType.GET, "users/$userId/settings/plan")
         syncErrorFlow.value = "পরিকল্পনার তথ্য সিঙ্ক করতে সমস্যা হয়েছে।"
+        initializedFlow.value = true
         emit(PlanSettings())
     }
 
@@ -86,7 +88,7 @@ class MoneyTrackerViewModel(
     ) { records, settings, tab, initialized, syncError ->
         val sortedDesc = records.sortedByDescending { it.sortKey }
         MoneyTrackerUiState(
-            isLoading = !initialized,
+            isLoading = !initialized && sortedDesc.isEmpty(),
             isCloudSynced = syncError == null,
             syncError = syncError,
             records = sortedDesc,
@@ -111,13 +113,22 @@ class MoneyTrackerViewModel(
 
     private fun initializeCloudData() {
         viewModelScope.launch {
-            val result = repository.ensureInitialized()
-            result.onSuccess {
-                syncErrorFlow.value = null
-            }.onFailure { err ->
-                syncErrorFlow.value = "অনলাইন সিঙ্ক শুরু করতে সমস্যা হয়েছে: ${err.localizedMessage ?: "আবার চেষ্টা করুন"}"
+            try {
+                val result = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                    repository.ensureInitialized()
+                }
+                if (result == null) {
+                    syncErrorFlow.value = "অনলাইন সিঙ্ক সময় নিচ্ছে। ইন্টারনেট চালু থাকলে স্বয়ংক্রিয়ভাবে সিঙ্ক হয়ে যাবে।"
+                } else {
+                    result.onSuccess {
+                        syncErrorFlow.value = null
+                    }.onFailure { err ->
+                        syncErrorFlow.value = "অনলাইন সিঙ্ক শুরু করতে সমস্যা হয়েছে: ${err.localizedMessage ?: "আবার চেষ্টা করুন"}"
+                    }
+                }
+            } finally {
+                initializedFlow.value = true
             }
-            initializedFlow.value = true
         }
     }
 

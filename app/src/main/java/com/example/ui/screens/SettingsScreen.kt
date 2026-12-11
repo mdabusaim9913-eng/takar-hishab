@@ -76,6 +76,7 @@ fun SettingsScreen(
     uiState: MoneyTrackerUiState,
     userDisplayName: String?,
     userEmail: String?,
+    isOnlineCloudSession: Boolean = true,
     onSignOut: () -> Unit,
     onSavePlanSettings: (PlanSettings) -> Unit,
     onDownloadBackupJson: () -> Unit,
@@ -197,7 +198,11 @@ fun SettingsScreen(
 
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = if (isOnlineCloudSession) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -208,12 +213,18 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(OnlineStatusGreen)
+                                        .background(
+                                            if (isOnlineCloudSession) OnlineStatusGreen else MaterialTheme.colorScheme.tertiary
+                                        )
                                 )
                                 Text(
-                                    text = "অনলাইন",
+                                    text = if (isOnlineCloudSession) "অনলাইন" else "অফলাইন",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = if (isOnlineCloudSession) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                             }
                         }
@@ -231,12 +242,20 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "অনলাইন ক্লাউড সিঙ্ক সক্রিয়",
+                                text = if (isOnlineCloudSession) {
+                                    "অনলাইন ক্লাউড সিঙ্ক সক্রিয়"
+                                } else {
+                                    "স্থানীয় (অফলাইন) মোড চালু আছে"
+                                },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "আপনার প্রতিটি মাসিক হিসাব ও পরিকল্পনা তাৎক্ষণিকভাবে ক্লাউডে নিরাপদে সংরক্ষিত হচ্ছে।",
+                                text = if (isOnlineCloudSession) {
+                                    "আপনার প্রতিটি মাসিক হিসাব ও পরিকল্পনা তাৎক্ষণিকভাবে ক্লাউডে নিরাপদে সংরক্ষিত হচ্ছে।"
+                                } else {
+                                    "সব হিসাব আপনার ফোনেই নিরাপদে সংরক্ষিত হচ্ছে। অনলাইন ক্লাউড সিঙ্ক ও AI চালু করতে GitHub Secrets-এ GOOGLE_SERVICES_JSON যোগ করে নতুন APK বিল্ড করুন।"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -265,25 +284,27 @@ fun SettingsScreen(
                         }
                     }
 
-                    OutlinedButton(
-                        onClick = { showSignOutConfirmDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("sign_out_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("সাইন আউট করুন", style = MaterialTheme.typography.labelLarge)
+                    if (isOnlineCloudSession) {
+                        OutlinedButton(
+                            onClick = { showSignOutConfirmDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("sign_out_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("সাইন আউট করুন", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
