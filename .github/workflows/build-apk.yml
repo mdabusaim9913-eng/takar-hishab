@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -67,9 +70,25 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
+      - name: Prepare named APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk TakarHishab.apk
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: TakarHishab-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: TakarHishab.apk
+          compression-level: 0
           if-no-files-found: error
+
+      - name: Publish Direct Download APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest TakarHishab.apk --clobber
+          else
+            gh release create latest TakarHishab.apk \
+              --title "টাকার হিসাব (Latest APK)" \
+              --notes "সরাসরি TakarHishab.apk ডাউনলোড করে ইনস্টল করুন — ZIP এক্সট্রাক্ট করার প্রয়োজন নেই।"
+          fi
