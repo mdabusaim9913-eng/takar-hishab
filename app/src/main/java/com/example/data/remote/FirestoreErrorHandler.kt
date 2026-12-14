@@ -60,35 +60,38 @@ fun logFirestoreError(
     operationType: OperationType,
     path: String?
 ) {
-    val auth = Firebase.auth
-    val user = auth.currentUser
-    val providerInfo = JSONArray().apply {
-        user?.providerData?.forEach { info ->
+    runCatching {
+        val user = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val providerInfo = JSONArray().apply {
+            user?.providerData?.forEach { info ->
+                put(
+                    JSONObject().apply {
+                        put("providerId", info.providerId)
+                        put("displayName", info.displayName)
+                        put("email", info.email)
+                        put("photoUrl", info.photoUrl?.toString())
+                    }
+                )
+            }
+        }
+        val errInfo = JSONObject().apply {
+            put("error", error.message ?: error.toString())
+            put("operationType", operationType.name.lowercase())
+            put("path", path)
             put(
+                "authInfo",
                 JSONObject().apply {
-                    put("providerId", info.providerId)
-                    put("displayName", info.displayName)
-                    put("email", info.email)
-                    put("photoUrl", info.photoUrl?.toString())
+                    put("userId", user?.uid)
+                    put("email", user?.email)
+                    put("emailVerified", user?.isEmailVerified)
+                    put("isAnonymous", user?.isAnonymous)
+                    put("tenantId", user?.tenantId)
+                    put("providerInfo", providerInfo)
                 }
             )
         }
+        Log.e("FirestoreError", errInfo.toString(), error)
+    }.onFailure {
+        Log.e("FirestoreError", "Firestore error on $operationType ($path): ${error.message}", error)
     }
-    val errInfo = JSONObject().apply {
-        put("error", error.message ?: error.toString())
-        put("operationType", operationType.name.lowercase())
-        put("path", path)
-        put(
-            "authInfo",
-            JSONObject().apply {
-                put("userId", user?.uid)
-                put("email", user?.email)
-                put("emailVerified", user?.isEmailVerified)
-                put("isAnonymous", user?.isAnonymous)
-                put("tenantId", user?.tenantId)
-                put("providerInfo", providerInfo)
-            }
-        )
-    }
-    Log.e("FirestoreError", errInfo.toString(), error)
 }

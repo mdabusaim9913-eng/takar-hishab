@@ -58,30 +58,31 @@ object GoogleSignInHelper {
 
     suspend fun attemptAutoSignIn(context: Context): FirebaseUser? {
         if (!isFirebaseReady(context)) return null
-        if (Firebase.auth.currentUser != null) return Firebase.auth.currentUser
-        val activity = context.findActivity() ?: return null
-        val webClientId = getWebClientId(context) ?: return null
-
-        val credentialManager = CredentialManager.create(context)
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(true)
-            .setServerClientId(webClientId)
-            .setAutoSelectEnabled(true)
-            .build()
-
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
-            .build()
-
         return try {
+            if (Firebase.auth.currentUser != null) return Firebase.auth.currentUser
+            val activity = context.findActivity() ?: return null
+            val webClientId = getWebClientId(context) ?: return null
+
+            val credentialManager = CredentialManager.create(context)
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(true)
+                .setServerClientId(webClientId)
+                .setAutoSelectEnabled(true)
+                .build()
+
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+
             val result = credentialManager.getCredential(activity, request)
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
                 val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                val firebaseCredential =
-                    GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+                val idToken = googleIdTokenCredential.idToken
+                if (idToken.isBlank()) return null
+                val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
                 val authResult = Firebase.auth.signInWithCredential(firebaseCredential).await()
                 authResult.user
             } else {
@@ -112,23 +113,26 @@ object GoogleSignInHelper {
                 "Google সাইন-ইন কনফিগারেশন (default_web_client_id) পাওয়া যায়নি।"
             )
 
-        val credentialManager = CredentialManager.create(context)
-        val signInOption = GetSignInWithGoogleOption.Builder(webClientId)
-            .build()
-
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(signInOption)
-            .build()
-
         return try {
+            val credentialManager = CredentialManager.create(context)
+            val signInOption = GetSignInWithGoogleOption.Builder(webClientId)
+                .build()
+
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(signInOption)
+                .build()
+
             val result = credentialManager.getCredential(activity, request)
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
                 val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                val firebaseCredential =
-                    GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+                val idToken = googleIdTokenCredential.idToken
+                if (idToken.isBlank()) {
+                    return GoogleSignInOutcome.Error("Google টোকেন পাওয়া যায়নি। আবার চেষ্টা করুন।")
+                }
+                val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
                 val authResult = Firebase.auth.signInWithCredential(firebaseCredential).await()
                 val user = authResult.user
                 if (user != null) {

@@ -1,7 +1,7 @@
 package com.example.data.remote
 
 import android.content.Context
-import androidx.annotation.Keep
+import android.util.Log
 import com.example.R
 import com.example.data.model.BackupPayload
 import com.example.data.model.CustomExpenseItem
@@ -15,12 +15,11 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
-import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -31,51 +30,13 @@ object FirestoreProvider {
     }
 }
 
-@Keep
-@IgnoreExtraProperties
-data class FirestoreMonthlyRecord(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val month: Int = 1,
-    val year: Int = 2026,
-    val salary: Long = 0L,
-    val rent: Long = 0L,
-    val messFood: Long = 0L,
-    val sentHome: Long = 0L,
-    val savings: Long = 0L,
-    val investment: Long = 0L,
-    val leftoverToSavings: Long = 0L,
-    val otherExpenses: Long = 0L,
-    val note: String = "",
-    val customExpenses: List<Map<String, Any>> = emptyList(),
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class FirestorePlanSettings(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val monthlySalary: Long = 20_000L,
-    val roomRent: Long = 3_000L,
-    val messFood: Long = 4_000L,
-    val sentHome: Long = 10_000L,
-    val savings: Long = 2_000L,
-    val investment: Long = 1_000L,
-    val emergencyFundGoal: Long = 21_000L,
-    val longTermGoal: Long = 2_000_000L,
-    val seeded: Boolean = false,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
 class FirestoreMoneyTrackerRepository(
     private val db: FirebaseFirestore,
     private val expectedUid: String
 ) : MoneyTrackerRepository {
 
     companion object {
+        private const val TAG = "FirestoreRepo"
         private const val PLAN_DOC_ID = "plan"
         private const val MAX_AMOUNT = 1_000_000_000L
         private const val MAX_EMERGENCY_GOAL = 10_000_000_000L
@@ -88,6 +49,77 @@ class FirestoreMoneyTrackerRepository(
 
         fun numericIdFor(month: Int, year: Int): Long =
             year * 100L + month
+
+        /**
+         * Zero-reflection, crash-safe parser for Firestore monthly record documents.
+         * Avoids CustomClassMapper wildcard generic failures on List<Map<String, Any>>.
+         */
+        fun parseMonthlyRecord(
+            documentId: String,
+            data: Map<String, Any?>?
+        ): MonthlyRecord? {
+            if (data == null) return null
+            val month = ((data["month"] as? Number)?.toInt() ?: 1).coerceIn(1, 12)
+            val year = ((data["year"] as? Number)?.toInt() ?: 2026).coerceIn(2000, 2100)
+            val numericId = numericIdFor(month, year)
+
+            val rawCustomList = data["customExpenses"] as? List<*>
+            val parsedExpenses = rawCustomList.orEmpty().mapIndexedNotNull { idx, entry ->
+                val map = entry as? Map<*, *> ?: return@mapIndexedNotNull null
+                val cat = (map["category"] as? String)?.trim().orEmpty().ifBlank { "অন্যান্য" }
+                val amt = ((map["amount"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L)
+                val noteStr = (map["note"] as? String).orEmpty()
+                CustomExpenseItem(
+                    id = idx.toLong() + 1L,
+                    recordId = numericId,
+                    category = cat,
+                    amount = amt,
+                    note = noteStr
+                )
+            }
+
+            val updatedAtMillis = when (val ts = data["updatedAt"]) {
+                is Timestamp -> ts.toDate().time
+                is Number -> ts.toLong()
+                else -> System.currentTimeMillis()
+            }
+
+            return MonthlyRecord(
+                id = numericId,
+                docId = documentId,
+                month = month,
+                year = year,
+                salary = ((data["salary"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                rent = ((data["rent"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                messFood = ((data["messFood"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                sentHome = ((data["sentHome"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                savings = ((data["savings"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                investment = ((data["investment"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                leftoverToSavings = ((data["leftoverToSavings"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                otherExpenses = ((data["otherExpenses"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                note = (data["note"] as? String).orEmpty(),
+                customExpenses = parsedExpenses,
+                updatedAt = updatedAtMillis
+            )
+        }
+
+        /**
+         * Zero-reflection, crash-safe parser for Firestore plan settings document.
+         */
+        fun parsePlanSettings(data: Map<String, Any?>?): PlanSettings {
+            if (data == null) return PlanSettings()
+            val defaults = PlanSettings()
+            return PlanSettings(
+                monthlySalary = ((data["monthlySalary"] as? Number)?.toLong() ?: defaults.monthlySalary).coerceAtLeast(0L),
+                roomRent = ((data["roomRent"] as? Number)?.toLong() ?: defaults.roomRent).coerceAtLeast(0L),
+                messFood = ((data["messFood"] as? Number)?.toLong() ?: defaults.messFood).coerceAtLeast(0L),
+                sentHome = ((data["sentHome"] as? Number)?.toLong() ?: defaults.sentHome).coerceAtLeast(0L),
+                savings = ((data["savings"] as? Number)?.toLong() ?: defaults.savings).coerceAtLeast(0L),
+                investment = ((data["investment"] as? Number)?.toLong() ?: defaults.investment).coerceAtLeast(0L),
+                emergencyFundGoal = ((data["emergencyFundGoal"] as? Number)?.toLong() ?: defaults.emergencyFundGoal).coerceAtLeast(1L),
+                longTermGoal = ((data["longTermGoal"] as? Number)?.toLong() ?: defaults.longTermGoal).coerceAtLeast(1L)
+            )
+        }
     }
 
     private fun requireUserId(): String {
@@ -104,31 +136,46 @@ class FirestoreMoneyTrackerRepository(
     private fun planDocument(uid: String) =
         db.collection("users").document(uid).collection("settings").document(PLAN_DOC_ID)
 
-    override val monthlyRecords: Flow<List<MonthlyRecord>> =
-        recordsCollection(expectedUid)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.documents.mapNotNull { doc ->
-                    doc.toObject(
-                        FirestoreMonthlyRecord::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )?.toDomain(doc.id)
-                }.sortedByDescending { it.sortKey }
-            }
+    private fun parseRecordDocument(doc: DocumentSnapshot): MonthlyRecord? {
+        return runCatching {
+            val raw = doc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            parseMonthlyRecord(doc.id, raw)
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to parse monthly record document ${doc.id}", err)
+        }.getOrNull()
+    }
 
-    override val planSettings: Flow<PlanSettings> =
-        planDocument(expectedUid)
-            .snapshots()
-            .map { doc ->
-                if (!doc.exists()) {
-                    PlanSettings()
-                } else {
-                    doc.toObject(
-                        FirestorePlanSettings::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )?.toDomain() ?: PlanSettings()
+    private fun parsePlanDocument(doc: DocumentSnapshot): PlanSettings {
+        if (!doc.exists()) return PlanSettings()
+        return runCatching {
+            val raw = doc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            parsePlanSettings(raw)
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to parse plan settings document ${doc.id}", err)
+        }.getOrDefault(PlanSettings())
+    }
+
+    override val monthlyRecords: Flow<List<MonthlyRecord>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            recordsCollection(uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.documents
+                        .mapNotNull { doc -> parseRecordDocument(doc) }
+                        .sortedByDescending { it.sortKey }
                 }
-            }
+        )
+    }
+
+    override val planSettings: Flow<PlanSettings> = flow {
+        val uid = requireUserId()
+        emitAll(
+            planDocument(uid)
+                .snapshots()
+                .map { doc -> parsePlanDocument(doc) }
+        )
+    }
 
     override suspend fun ensureInitialized(): Result<Unit> {
         val path = "users/$expectedUid/settings/$PLAN_DOC_ID"
@@ -283,21 +330,11 @@ class FirestoreMoneyTrackerRepository(
     override suspend fun exportBackupPayload(): BackupPayload {
         val uid = requireUserId()
         val planDoc = planDocument(uid).get().await()
-        val settings = if (planDoc.exists()) {
-            planDoc.toObject(
-                FirestorePlanSettings::class.java,
-                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            )?.toDomain() ?: PlanSettings()
-        } else {
-            PlanSettings()
-        }
+        val settings = parsePlanDocument(planDoc)
         val recordsSnap = recordsCollection(uid).get().await()
-        val records = recordsSnap.documents.mapNotNull { doc ->
-            doc.toObject(
-                FirestoreMonthlyRecord::class.java,
-                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            )?.toDomain(doc.id)
-        }.sortedByDescending { it.sortKey }
+        val records = recordsSnap.documents
+            .mapNotNull { doc -> parseRecordDocument(doc) }
+            .sortedByDescending { it.sortKey }
         return BackupPayload(
             version = 1,
             exportedAt = System.currentTimeMillis(),
@@ -474,49 +511,5 @@ class FirestoreMoneyTrackerRepository(
         "longTermGoal" to longTermGoal,
         "seeded" to seeded,
         "updatedAt" to FieldValue.serverTimestamp()
-    )
-
-    private fun FirestoreMonthlyRecord.toDomain(documentId: String): MonthlyRecord {
-        val numericId = numericIdFor(month, year)
-        val parsedExpenses = customExpenses.mapIndexed { idx, raw ->
-            val cat = (raw["category"] as? String).orEmpty().ifBlank { "অন্যান্য" }
-            val amt = (raw["amount"] as? Number)?.toLong() ?: 0L
-            val noteStr = (raw["note"] as? String).orEmpty()
-            CustomExpenseItem(
-                id = idx.toLong() + 1L,
-                recordId = numericId,
-                category = cat,
-                amount = amt.coerceAtLeast(0L),
-                note = noteStr
-            )
-        }
-        return MonthlyRecord(
-            id = numericId,
-            docId = documentId,
-            month = month.coerceIn(1, 12),
-            year = year.coerceIn(2000, 2100),
-            salary = salary.coerceAtLeast(0L),
-            rent = rent.coerceAtLeast(0L),
-            messFood = messFood.coerceAtLeast(0L),
-            sentHome = sentHome.coerceAtLeast(0L),
-            savings = savings.coerceAtLeast(0L),
-            investment = investment.coerceAtLeast(0L),
-            leftoverToSavings = leftoverToSavings.coerceAtLeast(0L),
-            otherExpenses = otherExpenses.coerceAtLeast(0L),
-            note = note,
-            customExpenses = parsedExpenses,
-            updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
-        )
-    }
-
-    private fun FirestorePlanSettings.toDomain(): PlanSettings = PlanSettings(
-        monthlySalary = monthlySalary.coerceAtLeast(0L),
-        roomRent = roomRent.coerceAtLeast(0L),
-        messFood = messFood.coerceAtLeast(0L),
-        sentHome = sentHome.coerceAtLeast(0L),
-        savings = savings.coerceAtLeast(0L),
-        investment = investment.coerceAtLeast(0L),
-        emergencyFundGoal = emergencyFundGoal.coerceAtLeast(1L),
-        longTermGoal = longTermGoal.coerceAtLeast(1L)
     )
 }
